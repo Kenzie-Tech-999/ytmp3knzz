@@ -166,8 +166,7 @@ function addTikTokDownload(target, label, url, className = "") {
   target.appendChild(link);
 }
 
-tiktokForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
+async function handleTikTokDownload() {
   const url = tiktokUrl.value.trim();
   if (!isPublicTikTokUrl(url)) {
     tiktokUrl.focus();
@@ -226,4 +225,11 @@ tiktokForm.addEventListener("submit", async (event) => {
   } finally {
     button.disabled = false;
   }
+}
+
+tiktokForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  handleTikTokDownload();
 });
+
+document.getElementById("tiktok-button").addEventListener("click", handleTikTokDownload);
