@@ -91,6 +91,7 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    console.log("RapidAPI MCP selected TikTok tool schema:", { name: tool.name, description: tool.description || "", inputSchema: tool.inputSchema || null });
     const result = await client.callTool({ name: tool.name, arguments: { url } });
     if (result.isError) {
       const detail = (result.content || []).filter(item => item.type === "text")
