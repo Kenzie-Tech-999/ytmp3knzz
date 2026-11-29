@@ -126,3 +126,108 @@ themeToggle.addEventListener("click", () => {
   document.querySelector('meta[name="theme-color"]').content = next === "dark" ? "#141218" : "#f5f2fa";
   themeToggle.setAttribute("aria-label", next === "dark" ? "Switch to light theme" : "Switch to dark theme");
 });
+\n
+const tiktokForm = document.getElementById("tiktok-form");
+const tiktokUrl = document.getElementById("tiktok-url");
+const tiktokPaste = document.getElementById("tiktok-paste");
+const tiktokProcessing = document.getElementById("tiktok-processing");
+const tiktokResult = document.getElementById("tiktok-result");
+
+tiktokPaste.addEventListener("click", async () => {
+  try {
+    const value = await navigator.clipboard.readText();
+    if (!value) return showToast("Clipboard is empty.");
+    tiktokUrl.value = value.trim();
+    tiktokUrl.focus();
+    showToast("TikTok link pasted.");
+  } catch {
+    tiktokUrl.focus();
+    showToast("Paste the TikTok link with Ctrl + V.");
+  }
+});
+
+function isPublicTikTokUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"].includes(url.hostname.toLowerCase()) && url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function addTikTokDownload(target, label, url, className = "") {
+  if (!url) return;
+  const link = document.createElement("a");
+  link.className = "tiktok-download-link " + className;
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = label;
+  target.appendChild(link);
+}
+
+tiktokForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const url = tiktokUrl.value.trim();
+  if (!isPublicTikTokUrl(url)) {
+    tiktokUrl.focus();
+    return showToast("Enter a valid public TikTok post URL.");
+  }
+
+  const button = tiktokForm.querySelector('button[type="submit"]');
+  button.disabled = true;
+  tiktokProcessing.hidden = false;
+  tiktokResult.hidden = true;
+  tiktokResult.replaceChildren();
+
+  try {
+    const response = await fetch("/api/tiktok", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || "TikTok download request failed.");
+    }
+
+    const heading = document.createElement("strong");
+    heading.className = "tiktok-result-title";
+    heading.textContent = data.title || "TikTok video";
+    const author = document.createElement("p");
+    author.className = "tiktok-result-author";
+    author.textContent = data.author ? "@" + data.author.replace(/^@/, "") : "TikTok";
+    tiktokResult.append(heading, author);
+
+    if (data.thumbnail) {
+      const image = document.createElement("img");
+      image.className = "tiktok-thumbnail";
+      image.src = data.thumbnail;
+      image.alt = "TikTok video thumbnail";
+      image.loading = "lazy";
+      tiktokResult.appendChild(image);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "tiktok-download-actions";
+    tiktokResult.appendChild(actions);
+    const originalResult = tiktokResult;
+    // Keep links grouped while reusing the shared safe link builder.
+    tiktokResult = actions;
+    addTikTokDownload("Download HD", data.links?.hd, "download-hd");
+    addTikTokDownload("Download SD", data.links?.sd, "download-sd");
+    addTikTokDownload("Download MP3", data.links?.audio, "download-audio");
+    tiktokResult = originalResult;
+    if (!data.links?.hd && !data.links?.sd && !data.links?.audio) {
+      throw new Error("The API did not return any downloadable links.");
+    }
+    tiktokProcessing.hidden = true;
+    tiktokResult.hidden = false;
+    showToast("TikTok download links are ready.");
+  } catch (error) {
+    tiktokProcessing.hidden = true;
+    showToast(error.message || "Could not fetch this TikTok post.");
+  } finally {
+    button.disabled = false;
+  }
+});
