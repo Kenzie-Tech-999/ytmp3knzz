@@ -228,6 +228,12 @@ async function handleTikTokDownload() {
       profileTop.appendChild(identity);
       profileCard.appendChild(profileTop);
 
+      if (profile.region) {
+        const region = document.createElement("span");
+        region.className = "tiktok-profile-region";
+        region.textContent = profile.region;
+        identity.appendChild(region);
+      }
       if (profile.bio) {
         const bio = document.createElement("p");
         bio.className = "tiktok-profile-bio";
@@ -242,7 +248,8 @@ async function handleTikTokDownload() {
         ["Followers", profile.stats?.followers],
         ["Following", profile.stats?.following],
         ["Likes", profile.stats?.likes],
-        ["Videos", profile.stats?.videos]
+        ["Videos", profile.stats?.videos],
+        ["Friends", profile.stats?.friends]
       ].forEach(([label, value]) => {
         if (!Number.isFinite(value)) return;
         const item = document.createElement("div");
