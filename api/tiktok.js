@@ -1,0 +1,104 @@
+const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
+const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
+
+function parsePayload(result) {
+  if (result?.structuredContent && typeof result.structuredContent === "object") return result.structuredContent;
+  for (const item of result?.content || []) {
+    if (item.type !== "text" || typeof item.text !== "string") continue;
+    const text = item.text.trim();
+    try { return JSON.parse(text); } catch {}
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try { return JSON.parse(text.slice(start, end + 1)); } catch {}
+    }
+  }
+  return null;
+}
+
+function isSafeTikTokUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && [
+      "tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"
+    ].includes(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ success: false, error: "Method not allowed." });
+  }
+
+  const url = typeof req.body?.url === "string" ? req.body.url.trim() : "";
+  if (!isSafeTikTokUrl(url)) {
+    return res.status(400).json({ success: false, error: "A valid public TikTok post URL is required." });
+  }
+
+  const apiKey = process.env.RAPIDAPI_MCP_KEY;
+  const apiHost = "tiktok-video-downloader-no-watermark2.p.rapidapi.com";
+  if (!apiKey) {
+    return res.status(500).json({ success: false, error: "TikTok API key is not configured. Add RAPIDAPI_MCP_KEY in Vercel." });
+  }
+
+  let client;
+  try {
+    client = new Client({ name: "tiktok-downloader", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(
+      new URL("https://mcp.rapidapi.com"),
+      { requestInit: { headers: { "x-api-host": apiHost, "x-api-key": apiKey } } }
+    );
+    await client.connect(transport);
+    const listed = await client.listTools();
+    const tool = (listed.tools || []).find(item =>
+      item.name === "tiktokDownload" || item.name.toLowerCase() === "tiktokdownload"
+    );
+    if (!tool) {
+      return res.status(502).json({ success: false, error: "RapidAPI MCP did not expose the tiktokDownload tool." });
+    }
+
+    const result = await client.callTool({ name: tool.name, arguments: { url } });
+    if (result.isError) {
+      const detail = (result.content || []).filter(item => item.type === "text")
+        .map(item => item.text).join(" ").slice(0, 400);
+      return res.status(502).json({ success: false, error: detail || "TikTok API request failed." });
+    }
+
+    const data = parsePayload(result);
+    const links = data?.links || {};
+    if (data?.success !== true || ![links.hd, links.sd, links.audio].some(Boolean)) {
+      return res.status(502).json({ success: false, error: data?.message || "TikTok API did not return download links." });
+    }
+
+    for (const link of [links.hd, links.sd, links.audio].filter(Boolean)) {
+      let parsed;
+      try { parsed = new URL(link); } catch {}
+      if (!parsed || parsed.protocol !== "https:") {
+        return res.status(502).json({ success: false, error: "TikTok API returned an invalid download URL." });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      source: "TikTok",
+      title: typeof data.title === "string" ? data.title : "TikTok video",
+      author: typeof data.author === "string" ? data.author : "",
+      thumbnail: typeof data.thumbnail === "string" && data.thumbnail.startsWith("https://") ? data.thumbnail : "",
+      links: {
+        hd: typeof links.hd === "string" ? links.hd : "",
+        sd: typeof links.sd === "string" ? links.sd : "",
+        audio: typeof links.audio === "string" ? links.audio : ""
+      }
+    });
+  } catch (error) {
+    console.error("TikTok MCP error:", error);
+    return res.status(502).json({ success: false, error: "TikTok download failed. Check the RapidAPI configuration and try again." });
+  } finally {
+    if (client) await client.close().catch(() => {});
+  }
+};
+
+module.exports.config = { maxDuration: 60 };
