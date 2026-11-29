@@ -17,7 +17,7 @@ function showToast(message) {
 function getVideoId(value) {
   try {
     const url = new URL(value.trim());
-    const host = url.hostname.replace(/^www\\./, "");
+    const host = url.hostname.replace(/^www\./, "");
     if (host === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] || null;
     if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
       if (url.pathname === "/watch") return url.searchParams.get("v");
@@ -26,6 +26,16 @@ function getVideoId(value) {
     }
   } catch {}
   return null;
+}
+
+function downloadAudio(result) {
+  const link = document.createElement("a");
+  link.href = result.link;
+  link.download = `${result.title || "audio"}.mp3`;
+  link.rel = "noopener noreferrer";
+  link.className = "primary-button download-button";
+  link.textContent = "Download MP3";
+  resultPanel.appendChild(link);
 }
 
 pasteButton.addEventListener("click", async () => {
@@ -59,6 +69,7 @@ form.addEventListener("submit", async (event) => {
   submitButton.disabled = true;
   processing.hidden = false;
   resultPanel.hidden = true;
+  resultPanel.replaceChildren();
   processing.querySelector(".loader-ring").style.display = "";
   document.getElementById("status-title").textContent = "Preparing your audio";
   document.getElementById("status-copy").textContent = "Contacting the conversion service…";
@@ -74,21 +85,14 @@ form.addEventListener("submit", async (event) => {
     if (!data.link) throw new Error("The service did not return an audio link.");
 
     processing.hidden = true;
-    resultPanel.replaceChildren();
     const title = document.createElement("strong");
-    title.textContent = "Download started";
+    title.textContent = data.title || "Your audio is ready";
     const copy = document.createElement("p");
-    copy.textContent = (data.title || "Your audio") + " is being downloaded. If it doesn't start, use the link below.";
-    const download = document.createElement("a");
-    download.href = data.link;
-    download.download = (data.title || "audio") + ".mp3";
-    download.textContent = "Download MP3";
-    download.className = "primary-button";
-    download.rel = "noopener noreferrer";
-    resultPanel.append(title, copy, download);
+    copy.textContent = "Your MP3 is ready. Press the button below to download it.";
+    resultPanel.append(title, copy);
+    downloadAudio(data);
     resultPanel.hidden = false;
-    download.click();
-    showToast("Starting MP3 download.");
+    showToast("Your MP3 is ready to download.");
   } catch (error) {
     processing.hidden = true;
     showToast(error.message || "Something went wrong.");
