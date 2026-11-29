@@ -276,9 +276,9 @@ async function handleTikTokDownload() {
     const actions = document.createElement("div");
     actions.className = "tiktok-download-actions";
     tiktokResult.appendChild(actions);
-    addTikTokDownload(actions, "Download HD", data.links?.hd, "download-hd");
-    addTikTokDownload(actions, "Download SD", data.links?.sd, "download-sd");
-    addTikTokDownload(actions, "Download MP3", data.links?.audio, "download-audio");
+    addTikTokDownload(actions, "MP4 Standar", data.links?.sd, "download-sd");
+    addTikTokDownload(actions, "MP4 HD", data.links?.hd, "download-hd");
+    addTikTokDownload(actions, "MP3 Audio", data.links?.audio, "download-audio");
     if (!data.links?.hd && !data.links?.sd && !data.links?.audio) {
       throw new Error("The API did not return any downloadable links.");
     }
