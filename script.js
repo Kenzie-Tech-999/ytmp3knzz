@@ -173,7 +173,7 @@ async function handleTikTokDownload() {
     return showToast("Enter a valid public TikTok post URL.");
   }
 
-  const button = tiktokForm.querySelector('button[type="submit"]');
+  const button = document.getElementById("tiktok-button");
   button.disabled = true;
   tiktokProcessing.hidden = false;
   tiktokResult.hidden = true;
