@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed." });
@@ -33,7 +33,7 @@ export default async function handler(req, res) {
     }
 
     const media = Array.isArray(data.medias)
-      ? data.medias.find(item => item && typeof item.url === "string" && /^https?:\\/\\//i.test(item.url))
+      ? data.medias.find(item => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url))
       : null;
 
     if (!media) {
@@ -44,4 +44,4 @@ export default async function handler(req, res) {
   } catch {
     return res.status(502).json({ error: "Could not reach the conversion service." });
   }
-}
+};
