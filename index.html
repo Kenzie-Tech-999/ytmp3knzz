@@ -62,7 +62,33 @@
       <div class="result-panel" id="result-panel" hidden role="status"></div>
     </section>
 
-    <section class="feature-row" aria-label="Workspace features">
+
+    <section class="workspace tiktok-workspace" aria-labelledby="tiktok-title">
+      <div class="workspace-head">
+        <div>
+          <div class="section-kicker">VIDEO DOWNLOADER</div>
+          <h2 id="tiktok-title">TikTok Downloader</h2>
+        </div>
+        <span class="format-badge"><span class="format-dot"></span> HD · SD · MP3</span>
+      </div>
+      <form id="tiktok-form" novalidate>
+        <label class="field-label" for="tiktok-url">Public TikTok post URL</label>
+        <div class="input-wrap">
+          <span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.72m2.72 6.35a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.72"/></svg></span>
+          <input id="tiktok-url" name="url" type="url" placeholder="https://www.tiktok.com/@user/video/…" autocomplete="url" spellcheck="false">
+          <button class="paste-button" id="tiktok-paste" type="button">Paste</button>
+        </div>
+        <div class="field-hint"><span class="hint-icon">i</span> Only download public videos you own or have permission to use.</div>
+        <button class="primary-button" id="tiktok-button" type="submit">
+          <span>Get download links</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+      </form>
+      <div class="processing" id="tiktok-processing" hidden>
+        <span class="loader-ring"></span><div><strong>Fetching TikTok post</strong><p>Getting available download formats…</p></div>
+      </div>
+      <div class="tiktok-result" id="tiktok-result" hidden></div>
+    </section>
+\n    <section class="feature-row" aria-label="Workspace features">
       <article class="feature-card">
         <span class="feature-icon lavender"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Zm-3 9 2 2 4-4"/></svg></span>
         <div><h3>Private by design</h3><p>Your link stays in this page until you continue.</p></div>
