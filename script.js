@@ -17,7 +17,7 @@ function showToast(message) {
 function getVideoId(value) {
   try {
     const url = new URL(value.trim());
-    const host = url.hostname.replace(/^www\./, "");
+    const host = url.hostname.replace(/^www\\./, "");
     if (host === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] || null;
     if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
       if (url.pathname === "/watch") return url.searchParams.get("v");
@@ -41,24 +41,57 @@ pasteButton.addEventListener("click", async () => {
   }
 });
 
-form.addEventListener("submit", (event) => {
+form.addEventListener("submit", async (event) => {
   event.preventDefault();
   const value = userUrl.value.trim();
   if (!value) {
     userUrl.focus();
     return showToast("Paste a link first.");
   }
+
   const videoId = getVideoId(value);
   if (!videoId) {
     userUrl.focus();
     return showToast("That link doesn't look like a supported YouTube URL.");
   }
+
+  const submitButton = form.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
   processing.hidden = false;
   resultPanel.hidden = true;
-  document.getElementById("status-title").textContent = "Link checked";
-  document.getElementById("status-copy").textContent = "The interface is ready. A permitted audio-conversion service still needs to be connected.";
-  processing.querySelector(".loader-ring").style.display = "none";
-  showToast("Link format looks good.");
+  processing.querySelector(".loader-ring").style.display = "";
+  document.getElementById("status-title").textContent = "Preparing your audio";
+  document.getElementById("status-copy").textContent = "Contacting the conversion service…";
+
+  try {
+    const response = await fetch("/api/convert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ videoId })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Conversion failed. Please try again.");
+    if (!data.link) throw new Error("The service did not return an audio link.");
+
+    processing.hidden = true;
+    resultPanel.replaceChildren();
+    const title = document.createElement("strong");
+    title.textContent = data.title || "Your audio is ready";
+    const download = document.createElement("a");
+    download.href = data.link;
+    download.download = (data.title || "audio") + ".mp3";
+    download.textContent = "Download MP3";
+    download.className = "primary-button";
+    download.rel = "noopener noreferrer";
+    resultPanel.append(title, download);
+    resultPanel.hidden = false;
+    showToast("Your audio is ready.");
+  } catch (error) {
+    processing.hidden = true;
+    showToast(error.message || "Something went wrong.");
+  } finally {
+    submitButton.disabled = false;
+  }
 });
 
 themeToggle.addEventListener("click", () => {
