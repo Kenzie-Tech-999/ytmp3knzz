@@ -6,9 +6,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "ffmpeg-static": "^5.2.0"
-  },
-  "allowScripts": {
-    "ffmpeg-static": true
+    "@modelcontextprotocol/sdk": "^1.25.2"
   }
 }
