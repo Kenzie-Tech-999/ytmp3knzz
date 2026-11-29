@@ -126,7 +126,7 @@ themeToggle.addEventListener("click", () => {
   document.querySelector('meta[name="theme-color"]').content = next === "dark" ? "#141218" : "#f5f2fa";
   themeToggle.setAttribute("aria-label", next === "dark" ? "Switch to light theme" : "Switch to dark theme");
 });
-\n
+
 const tiktokForm = document.getElementById("tiktok-form");
 const tiktokUrl = document.getElementById("tiktok-url");
 const tiktokPaste = document.getElementById("tiktok-paste");
