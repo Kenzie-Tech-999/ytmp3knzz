@@ -36,9 +36,14 @@ function buildToolArguments(tool, videoUrl) {
     || entries.find(([key]) => /(url|link)/i.test(key));
   const idEntry = entries.find(([key]) => /^(videoid|video_id|youtubeid|youtube_id|id)$/i.test(key));
 
+  const videoId = new URL(videoUrl).searchParams.get("v");
   if (urlEntry) args[urlEntry[0]] = videoUrl;
-  else if (idEntry) args[idEntry[0]] = new URL(videoUrl).searchParams.get("v");
-  else throw new Error("MCP tool schema does not expose a YouTube URL or video ID input.");
+  else if (idEntry) args[idEntry[0]] = videoId;
+  else {
+    // Some RapidAPI MCP tools expose an incomplete or nonstandard input schema.
+    // Use the common MCP argument name as a compatibility fallback.
+    args.videoId = videoId;
+  }
 
   for (const [key, spec] of entries) {
     const lower = key.toLowerCase();
