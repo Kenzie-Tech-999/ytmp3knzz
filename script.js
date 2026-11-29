@@ -232,4 +232,4 @@ tiktokForm.addEventListener("submit", (event) => {
   handleTikTokDownload();
 });
 
-document.getElementById("tiktok-button").addEventListener("click", handleTikTokDownload);
+
