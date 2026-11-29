@@ -6,6 +6,7 @@ const toast = document.getElementById("toast");
 const processing = document.getElementById("processing");
 const resultPanel = document.getElementById("result-panel");
 let toastTimer;
+let activeDownloadUrl = null;
 
 function showToast(message) {
   toast.textContent = message;
@@ -28,14 +29,15 @@ function getVideoId(value) {
   return null;
 }
 
-function downloadAudio(result) {
+function downloadAudio(blob, filename) {
+  if (activeDownloadUrl) URL.revokeObjectURL(activeDownloadUrl);
+  activeDownloadUrl = URL.createObjectURL(blob);
+
   const link = document.createElement("a");
-  link.href = result.link;
-  const extension = (result.mimeType || "").toLowerCase() === "audio/mpeg" ? "mp3" : "m4a";
-  link.download = `${result.title || "audio"}.${extension}`;
-  link.rel = "noopener noreferrer";
+  link.href = activeDownloadUrl;
+  link.download = filename || "audio.mp3";
   link.className = "primary-button download-button";
-  link.textContent = "Download Audio";
+  link.textContent = "Download MP3";
   resultPanel.appendChild(link);
 }
 
@@ -72,8 +74,8 @@ form.addEventListener("submit", async (event) => {
   resultPanel.hidden = true;
   resultPanel.replaceChildren();
   processing.querySelector(".loader-ring").style.display = "";
-  document.getElementById("status-title").textContent = "Preparing your audio";
-  document.getElementById("status-copy").textContent = "Contacting the conversion service…";
+  document.getElementById("status-title").textContent = "Converting to MP3";
+  document.getElementById("status-copy").textContent = "Preparing and encoding your audio…";
 
   try {
     const response = await fetch("/api/convert", {
@@ -81,19 +83,34 @@ form.addEventListener("submit", async (event) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ videoId })
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "Conversion failed. Please try again.");
-    if (!data.link) throw new Error("The service did not return an audio link.");
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || "Conversion failed. Please try again.");
+    }
+
+    const blob = await response.blob();
+    if (!blob.size || blob.type && !blob.type.toLowerCase().includes("audio")) {
+      throw new Error("The converter did not return a valid MP3 file.");
+    }
+
+    const encodedFilename = response.headers.get("X-Audio-Filename");
+    let filename = "audio.mp3";
+    if (encodedFilename) {
+      try {
+        filename = decodeURIComponent(encodedFilename);
+      } catch {}
+    }
 
     processing.hidden = true;
     const title = document.createElement("strong");
-    title.textContent = data.title || "Your audio is ready";
+    title.textContent = filename.replace(/\.mp3$/i, "");
     const copy = document.createElement("p");
-    copy.textContent = "Your audio is ready. Press the button below to download it.";
+    copy.textContent = "Your MP3 is ready. Press the button below to download it.";
     resultPanel.append(title, copy);
-    downloadAudio(data);
+    downloadAudio(blob, filename);
     resultPanel.hidden = false;
-    showToast("Your audio is ready to download.");
+    showToast("Your MP3 is ready to download.");
   } catch (error) {
     processing.hidden = true;
     showToast(error.message || "Something went wrong.");
