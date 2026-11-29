@@ -1,12 +1,5 @@
-const { spawn } = require("node:child_process");
-const { createWriteStream } = require("node:fs");
-const { mkdtemp, rm } = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
-const { pipeline } = require("node:stream/promises");
-const { Readable } = require("node:stream");
-const { randomUUID } = require("node:crypto");
-const ffmpegPath = require("ffmpeg-static");
+const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
+const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
 function safeFilename(value) {
   const cleaned = String(value || "audio")
@@ -19,9 +12,123 @@ function safeFilename(value) {
   return cleaned || "audio";
 }
 
-function sendError(res, status, message) {
-  if (!res.headersSent) return res.status(status).json({ error: message });
-  res.destroy(new Error(message));
+function findAudioTool(tools) {
+  const ranked = tools.map(tool => {
+    const text = (tool.name + " " + (tool.description || "")).toLowerCase();
+    let score = 0;
+    if (/youtube|youtu\.be/.test(text)) score += 5;
+    if (/audio|mp3/.test(text)) score += 5;
+    if (/download|convert/.test(text)) score += 3;
+    if (/video/.test(text)) score += 1;
+    if (/transcript|subtitle|caption|search/.test(text)) score -= 8;
+    return { tool, score };
+  }).sort((a, b) => b.score - a.score);
+  return ranked[0]?.score >= 5 ? ranked[0].tool : null;
+}
+
+function buildToolArguments(tool, videoUrl) {
+  const schema = tool.inputSchema || {};
+  const properties = schema.properties || {};
+  const required = Array.isArray(schema.required) ? schema.required : [];
+  const args = {};
+  const entries = Object.entries(properties);
+  const urlEntry = entries.find(([key]) => /^(url|video_url|youtube_url|link|video_link)$/i.test(key))
+    || entries.find(([key]) => /(url|link)/i.test(key));
+
+  if (!urlEntry) throw new Error("MCP tool schema does not expose a video URL input.");
+  args[urlEntry[0]] = videoUrl;
+
+  for (const [key, spec] of entries) {
+    const lower = key.toLowerCase();
+    if (key in args) continue;
+    if (/^(format|output_format|audio_format|extension)$/i.test(lower)) args[key] = "mp3";
+    else if (/^(type|media_type|mode|content_type)$/i.test(lower)) args[key] = "audio";
+    else if (/^(audio_only|only_audio|extract_audio)$/i.test(lower)) args[key] = true;
+    else if (/^(quality|audio_quality|bitrate)$/i.test(lower) && spec.type === "string") args[key] = "best";
+  }
+
+  for (const key of required) {
+    if (key in args) continue;
+    const spec = properties[key] || {};
+    const lower = key.toLowerCase();
+    if (/format|extension/i.test(lower)) args[key] = "mp3";
+    else if (/type|mode|media/i.test(lower)) args[key] = "audio";
+    else if (/audio.?only|extract.?audio/i.test(lower)) args[key] = true;
+    else if (spec.type === "boolean") args[key] = false;
+    else if (spec.type === "number" || spec.type === "integer") args[key] = spec.enum?.[0] ?? 0;
+    else if (spec.enum?.length) {
+      args[key] = spec.enum.includes("audio") ? "audio" : spec.enum.includes("mp3") ? "mp3" : spec.enum[0];
+    } else if (spec.type === "string") {
+      throw new Error("MCP tool requires an unsupported input: " + key);
+    }
+  }
+  return args;
+}
+
+function extractResult(result) {
+  const urls = [];
+  const audioBuffers = [];
+  let title = "audio";
+
+  function walk(value, keyHint = "") {
+    if (!value) return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, keyHint);
+      return;
+    }
+    if (typeof value === "string") {
+      if (/^https?:\/\/\S+$/i.test(value.trim()) && /(audio|mp3|download|file|url|link)/i.test(keyHint)) {
+        urls.push(value.trim());
+      }
+      return;
+    }
+    if (typeof value !== "object") return;
+    for (const [key, child] of Object.entries(value)) {
+      const lower = key.toLowerCase();
+      if (/^(title|name|filename|file_name)$/i.test(lower) && typeof child === "string") {
+        title = child.replace(/\.(mp3|m4a|aac|wav)$/i, "");
+      }
+      if (typeof child === "string" && /^https?:\/\/\S+$/i.test(child.trim()) &&
+          /(audio|mp3|download|file|url|link)/i.test(lower)) {
+        urls.push(child.trim());
+      } else {
+        walk(child, lower);
+      }
+    }
+  }
+
+  for (const item of (result.content || [])) {
+    if (item.type === "audio" && typeof item.data === "string") {
+      audioBuffers.push({ buffer: Buffer.from(item.data, "base64"), mimeType: item.mimeType || "audio/mpeg" });
+    } else if (item.type === "resource") {
+      const resource = item.resource || {};
+      if (resource.blob) audioBuffers.push({
+        buffer: Buffer.from(resource.blob, "base64"),
+        mimeType: resource.mimeType || "audio/mpeg"
+      });
+      if (resource.uri) urls.push(resource.uri);
+      walk(resource, "resource");
+    } else if (item.type === "text" && typeof item.text === "string") {
+      const raw = item.text.trim();
+      try {
+        walk(JSON.parse(raw));
+      } catch {
+        const markdownLink = raw.match(/\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/i);
+        const plainUrl = raw.match(/https?:\/\/[^\s"'<>]+/i);
+        if (markdownLink) urls.push(markdownLink[1]);
+        else if (plainUrl) urls.push(plainUrl[0].replace(/[),.;]+$/, ""));
+        const titleMatch = raw.match(/(?:title|filename|name)\s*[:=]\s*["']?([^"'\\n]+)/i);
+        if (titleMatch) title = titleMatch[1].trim();
+      }
+    }
+  }
+  return { urls: [...new Set(urls)], audioBuffers, title };
+}
+
+function isAudioContentType(value) {
+  return /^audio\//i.test(value || "") ||
+    /application\/octet-stream/i.test(value || "") ||
+    /binary\/octet-stream/i.test(value || "");
 }
 
 module.exports = async function handler(req, res) {
@@ -35,118 +142,81 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "Invalid YouTube video ID." });
   }
 
-  const apiKey = process.env.RAPIDAPI_KEY;
-  if (!apiKey) {
-    return res.status(500).json({ error: "Converter API is not configured." });
-  }
-  if (!ffmpegPath) {
-    return res.status(500).json({ error: "MP3 conversion is unavailable on this deployment." });
+  const apiKey = process.env.RAPIDAPI_MCP_KEY;
+  const apiHost = process.env.RAPIDAPI_MCP_HOST;
+  if (!apiKey || !apiHost) {
+    return res.status(500).json({ error: "MCP converter is not configured." });
   }
 
-  let tempDir;
+  const client = new Client({ name: "ytmp3-converter", version: "1.0.0" });
   try {
-    const form = new FormData();
-    form.append("url", `https://www.youtube.com/watch?v=${videoId}`);
+    const transport = new StreamableHTTPClientTransport(
+      new URL("https://mcp.rapidapi.com"),
+      { requestInit: { headers: { "x-api-host": apiHost, "x-api-key": apiKey } } }
+    );
 
-    const upstream = await fetch("https://youtube-to-mp3-converter-2026.p.rapidapi.com/output.php", {
-      method: "POST",
-      headers: {
-        "x-rapidapi-key": apiKey,
-        "x-rapidapi-host": "youtube-to-mp3-converter-2026.p.rapidapi.com"
-      },
-      body: form
+    await client.connect(transport);
+    const listed = await client.listTools();
+    const tool = findAudioTool(listed.tools || []);
+    if (!tool) {
+      return res.status(502).json({ error: "No compatible audio downloader tool was found on the MCP server." });
+    }
+
+    const result = await client.callTool({
+      name: tool.name,
+      arguments: buildToolArguments(tool, "https://www.youtube.com/watch?v=" + videoId)
     });
 
-    const data = await upstream.json().catch(() => ({}));
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({
-        error: data.message || data.error || "The conversion service returned an error."
-      });
+    if (result.isError) {
+      const detail = (result.content || []).filter(item => item.type === "text")
+        .map(item => item.text).join(" ").slice(0, 500);
+      return res.status(502).json({ error: detail || "The MCP conversion tool returned an error." });
     }
 
-    const audio = Array.isArray(data.medias)
-      ? data.medias.find(item =>
-          item &&
-          String(item.type || "").toLowerCase() === "audio" &&
-          typeof item.download_url === "string" &&
-          /^https?:\/\//i.test(item.download_url)
-        )
-      : null;
+    const extracted = extractResult(result);
+    let audioBuffer = extracted.audioBuffers.find(item => /^audio\/mpeg|audio\/mp3/i.test(item.mimeType))?.buffer;
+    if (!audioBuffer && extracted.audioBuffers.length) audioBuffer = extracted.audioBuffers[0].buffer;
 
-    if (!audio) {
-      return res.status(502).json({ error: "The service did not return an audio-only source." });
-    }
-
-    const sourceResponse = await fetch(audio.download_url);
-    if (!sourceResponse.ok || !sourceResponse.body) {
-      return res.status(502).json({ error: "Could not retrieve the audio source." });
-    }
-
-    const declaredSize = Number(sourceResponse.headers.get("content-length") || 0);
-    const maxBytes = 120 * 1024 * 1024;
-    if (declaredSize > maxBytes) {
-      return res.status(413).json({ error: "The audio file is too large to convert here." });
-    }
-
-    tempDir = await mkdtemp(path.join(os.tmpdir(), "ytmp3-"));
-    const inputPath = path.join(tempDir, `${randomUUID()}.m4a`);
-    let received = 0;
-    const limiter = new (require("node:stream").Transform)({
-      transform(chunk, encoding, callback) {
-        received += chunk.length;
-        if (received > maxBytes) return callback(new Error("Audio source exceeds the size limit."));
-        callback(null, chunk);
+    if (!audioBuffer && extracted.urls.length) {
+      const download = await fetch(extracted.urls[0]);
+      if (!download.ok || !download.body) {
+        return res.status(502).json({ error: "Could not retrieve the audio file returned by MCP." });
       }
-    });
+      const contentType = download.headers.get("content-type") || "";
+      if (!isAudioContentType(contentType)) {
+        return res.status(502).json({ error: "MCP did not return an audio-only file." });
+      }
+      const bytes = await download.arrayBuffer();
+      if (!bytes.byteLength || bytes.byteLength > 120 * 1024 * 1024) {
+        return res.status(413).json({ error: "The audio file is empty or too large." });
+      }
+      audioBuffer = Buffer.from(bytes);
+    }
 
-    await pipeline(Readable.fromWeb(sourceResponse.body), limiter, createWriteStream(inputPath));
+    if (!audioBuffer?.length) {
+      return res.status(502).json({ error: "MCP did not return a downloadable audio file." });
+    }
+    if (audioBuffer.length > 120 * 1024 * 1024) {
+      return res.status(413).json({ error: "The audio file is too large." });
+    }
 
-    const filename = `${safeFilename(data.title)}.mp3`;
-    const encodedFilename = encodeURIComponent(filename);
-    const ffmpeg = spawn(ffmpegPath, [
-      "-hide_banner", "-loglevel", "error", "-y",
-      "-i", inputPath,
-      "-vn", "-map", "0:a:0",
-      "-codec:a", "libmp3lame",
-      "-b:a", "192k",
-      "-f", "mp3",
-      "pipe:1"
-    ], { stdio: ["ignore", "pipe", "pipe"] });
-
-    let stderr = "";
-    ffmpeg.stderr.on("data", chunk => {
-      if (stderr.length < 8000) stderr += chunk.toString();
-    });
-
+    const filename = safeFilename(extracted.title) + ".mp3";
     res.statusCode = 200;
     res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Content-Disposition", `attachment; filename="audio.mp3"; filename*=UTF-8''${encodedFilename}`);
-    res.setHeader("X-Audio-Filename", encodedFilename);
+    res.setHeader("Content-Length", String(audioBuffer.length));
+    res.setHeader("Content-Disposition",
+      "attachment; filename=\"audio.mp3\"; filename*=UTF-8''" + encodeURIComponent(filename));
+    res.setHeader("X-Audio-Filename", encodeURIComponent(filename));
     res.setHeader("Cache-Control", "no-store");
-    ffmpeg.stdout.pipe(res);
-
-    const [code] = await new Promise((resolve, reject) => {
-      ffmpeg.once("error", reject);
-      ffmpeg.once("close", (exitCode, signal) => resolve([exitCode, signal]));
-      res.once("close", () => {
-        if (!res.writableEnded) ffmpeg.kill("SIGTERM");
-      });
-    });
-
-    if (code !== 0) {
-      if (!res.destroyed) res.destroy(new Error(stderr || "MP3 conversion failed."));
-      return;
-    }
+    return res.end(audioBuffer);
   } catch (error) {
+    console.error("MCP converter error:", error);
     if (!res.headersSent) {
-      const message = error?.message?.includes("size limit")
-        ? "The audio file is too large to convert here."
-        : "MP3 conversion failed. Please try again.";
-      return sendError(res, error?.message?.includes("size limit") ? 413 : 502, message);
+      return res.status(502).json({ error: "MCP conversion failed. Check the MCP tool configuration and try again." });
     }
-    if (!res.destroyed) res.destroy(error);
+    return res.destroy(error);
   } finally {
-    if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+    await client.close().catch(() => {});
   }
 };
 
