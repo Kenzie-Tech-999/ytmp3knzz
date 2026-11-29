@@ -1,61 +1,70 @@
-const downloadButton = document.getElementById('download-button');
-const userUrl = document.getElementById('user-url');
-const loader = document.getElementById('loader');
-const toast = document.getElementById('toast');
-const darkModeToggle = document.getElementById('dark-mode-toggle');
+const form = document.getElementById("convert-form");
+const userUrl = document.getElementById("user-url");
+const pasteButton = document.getElementById("paste-button");
+const themeToggle = document.getElementById("theme-toggle");
+const toast = document.getElementById("toast");
+const processing = document.getElementById("processing");
+const resultPanel = document.getElementById("result-panel");
+let toastTimer;
 
-const extractVideoId = (url) => {
-    const parsedUrl = new URL(url);
-    let videoId;
-    if (parsedUrl.searchParams.has('v')) {
-        videoId = parsedUrl.searchParams.get('v');
-    } else {
-        const segmentUrl = parsedUrl.pathname.split('/');
-        videoId = segmentUrl.find(segment => segment.length == 11);
+function showToast(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2800);
+}
+
+function getVideoId(value) {
+  try {
+    const url = new URL(value.trim());
+    const host = url.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] || null;
+    if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+      if (url.pathname === "/watch") return url.searchParams.get("v");
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (["shorts", "embed", "live"].includes(parts[0])) return parts[1] || null;
     }
-    return videoId;
+  } catch {}
+  return null;
 }
 
-const downloadAudio = (result) => {
-    const reflink = document.createElement("a");
-    reflink.href = result.link;
-    reflink.download = `${result.title}.mp3`;
-    reflink.click();
-    showToast();
-}
+pasteButton.addEventListener("click", async () => {
+  try {
+    const value = await navigator.clipboard.readText();
+    if (!value) return showToast("Clipboard is empty.");
+    userUrl.value = value.trim();
+    userUrl.focus();
+    showToast("Link pasted.");
+  } catch {
+    userUrl.focus();
+    showToast("Clipboard access is unavailable. Paste with Ctrl + V.");
+  }
+});
 
-const showToast = () => {
-    toast.style.display = 'block';
-    setTimeout(() => {
-        toast.style.display = 'none';
-    }, 3000);
-}
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const value = userUrl.value.trim();
+  if (!value) {
+    userUrl.focus();
+    return showToast("Paste a link first.");
+  }
+  const videoId = getVideoId(value);
+  if (!videoId) {
+    userUrl.focus();
+    return showToast("That link doesn't look like a supported YouTube URL.");
+  }
+  processing.hidden = false;
+  resultPanel.hidden = true;
+  document.getElementById("status-title").textContent = "Link checked";
+  document.getElementById("status-copy").textContent = "The interface is ready. A permitted audio-conversion service still needs to be connected.";
+  processing.querySelector(".loader-ring").style.display = "none";
+  showToast("Link format looks good.");
+});
 
-const getData = async () => {
-    loader.style.display = 'block'; // Show loader
-    const videoId = extractVideoId(userUrl.value);
-    const url = `https://youtube-mp3-2025.p.rapidapi.com/v1/social/youtube/audio?id=${videoId}&quality=128kbps`;
-    const options = {
-        method: 'GET',
-        headers: {
-            'x-rapidapi-key': 'a94ac112c2msh63ce871423caa05p1078f4jsne4c48d287a5c',
-            'x-rapidapi-host': 'youtube-mp3-2025.p.rapidapi.com'
-        }
-    };
-
-    try {
-        const response = await fetch(url, options);
-        const result = await response.json();
-        downloadAudio(result);
-    } catch (error) {
-        console.error(error);
-    } finally {
-        loader.style.display = 'none'; // Hide loader
-    }
-}
-
-downloadButton.addEventListener("click", getData);
-
-darkModeToggle.addEventListener("click", () => {
-    document.body.classList.toggle('dark-mode');
+themeToggle.addEventListener("click", () => {
+  const root = document.documentElement;
+  const next = root.dataset.theme === "dark" ? "light" : "dark";
+  root.dataset.theme = next;
+  document.querySelector('meta[name="theme-color"]').content = next === "dark" ? "#141218" : "#f5f2fa";
+  themeToggle.setAttribute("aria-label", next === "dark" ? "Switch to light theme" : "Switch to dark theme");
 });
