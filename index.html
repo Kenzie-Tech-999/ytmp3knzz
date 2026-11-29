@@ -31,7 +31,7 @@
     <section class="intro">
       <div class="eyebrow"><span class="eyebrow-line"></span> SIMPLE. FOCUSED. YOURS.</div>
       <h1>Your audio,<br><span>your way.</span></h1>
-      <p class="intro-copy">Turn your own audio and video files into MP3. Everything runs locally in your browser.</p>
+      <p class="intro-copy">A calmer space to prepare audio files. Paste a supported link to get started.</p>
     </section>
 
     <section class="workspace" aria-labelledby="workspace-title">
@@ -43,18 +43,19 @@
         <span class="format-badge"><span class="format-dot"></span> MP3 · 128 kbps</span>
       </div>
 
-      <div class="upload-zone" id="upload-zone">
-        <input id="media-file" type="file" accept="audio/*,video/*,.mp4,.mov,.mkv,.webm,.wav,.m4a,.aac,.flac,.ogg,.mp3" hidden>
-        <span class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg></span>
-        <strong>Drop your media here</strong>
-        <span class="upload-subtitle">Audio or video files · Choose from your device</span>
-        <button class="choose-button" id="choose-file" type="button">Choose a file</button>
-        <span class="selected-file" id="selected-file">No file selected</span>
-      </div>
-      <div class="field-hint"><span class="hint-icon">i</span> Convert files you own or have permission to use. Your file stays in your browser.</div>
-      <button class="primary-button" id="convert-button" type="button" disabled>
-        <span>Convert to MP3</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14"/></svg>
-      </button>
+      <form id="convert-form" novalidate>
+        <label class="field-label" for="user-url">Video or audio link</label>
+        <div class="input-wrap">
+          <span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.72m2.72 6.35a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.72"/></svg></span>
+          <input id="user-url" name="url" type="url" placeholder="Paste a link here…" autocomplete="url" spellcheck="false">
+          <button class="paste-button" id="paste-button" type="button">Paste</button>
+        </div>
+        <div class="field-hint"><span class="hint-icon">i</span> Only use links to audio you own or have permission to download.</div>
+        <button class="primary-button" id="convert-button" type="submit">
+          <span>Continue</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+      </form>
+
       <div class="processing" id="processing" hidden>
         <span class="loader-ring"></span><div><strong id="status-title">Preparing your link</strong><p id="status-copy">Preparing conversion…</p></div>
       </div>
