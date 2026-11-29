@@ -198,6 +198,65 @@ async function handleTikTokDownload() {
     author.textContent = data.author ? "@" + data.author.replace(/^@/, "") : "TikTok";
     tiktokResult.append(heading, author);
 
+    const profile = data.profile;
+    if (profile && (profile.username || profile.nickname || profile.avatar)) {
+      const profileCard = document.createElement("section");
+      profileCard.className = "tiktok-profile-card";
+      const profileTop = document.createElement("div");
+      profileTop.className = "tiktok-profile-top";
+      if (profile.avatar) {
+        const avatar = document.createElement("img");
+        avatar.className = "tiktok-profile-avatar";
+        avatar.src = profile.avatar;
+        avatar.alt = "TikTok profile avatar";
+        avatar.referrerPolicy = "no-referrer";
+        profileTop.appendChild(avatar);
+      }
+      const identity = document.createElement("div");
+      identity.className = "tiktok-profile-identity";
+      const nickname = document.createElement("strong");
+      nickname.textContent = profile.nickname || profile.username || "TikTok creator";
+      const username = document.createElement("span");
+      username.textContent = profile.username ? "@" + profile.username.replace(/^@/, "") : "";
+      identity.append(nickname, username);
+      if (profile.verified) {
+        const verified = document.createElement("span");
+        verified.className = "tiktok-verified";
+        verified.textContent = "Verified";
+        identity.appendChild(verified);
+      }
+      profileTop.appendChild(identity);
+      profileCard.appendChild(profileTop);
+
+      if (profile.bio) {
+        const bio = document.createElement("p");
+        bio.className = "tiktok-profile-bio";
+        bio.textContent = profile.bio;
+        profileCard.appendChild(bio);
+      }
+
+      const stats = document.createElement("div");
+      stats.className = "tiktok-profile-stats";
+      const numberFormat = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
+      [
+        ["Followers", profile.stats?.followers],
+        ["Following", profile.stats?.following],
+        ["Likes", profile.stats?.likes],
+        ["Videos", profile.stats?.videos]
+      ].forEach(([label, value]) => {
+        if (!Number.isFinite(value)) return;
+        const item = document.createElement("div");
+        const number = document.createElement("strong");
+        number.textContent = numberFormat.format(value);
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        item.append(number, caption);
+        stats.appendChild(item);
+      });
+      if (stats.childElementCount) profileCard.appendChild(stats);
+      tiktokResult.appendChild(profileCard);
+    }
+
     if (data.thumbnail) {
       const image = document.createElement("img");
       image.className = "tiktok-thumbnail";
