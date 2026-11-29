@@ -31,10 +31,11 @@ function getVideoId(value) {
 function downloadAudio(result) {
   const link = document.createElement("a");
   link.href = result.link;
-  link.download = `${result.title || "audio"}.mp3`;
+  const extension = (result.mimeType || "").toLowerCase() === "audio/mpeg" ? "mp3" : "m4a";
+  link.download = `${result.title || "audio"}.${extension}`;
   link.rel = "noopener noreferrer";
   link.className = "primary-button download-button";
-  link.textContent = "Download MP3";
+  link.textContent = "Download Audio";
   resultPanel.appendChild(link);
 }
 
@@ -88,11 +89,11 @@ form.addEventListener("submit", async (event) => {
     const title = document.createElement("strong");
     title.textContent = data.title || "Your audio is ready";
     const copy = document.createElement("p");
-    copy.textContent = "Your MP3 is ready. Press the button below to download it.";
+    copy.textContent = "Your audio is ready. Press the button below to download it.";
     resultPanel.append(title, copy);
     downloadAudio(data);
     resultPanel.hidden = false;
-    showToast("Your MP3 is ready to download.");
+    showToast("Your audio is ready to download.");
   } catch (error) {
     processing.hidden = true;
     showToast(error.message || "Something went wrong.");
