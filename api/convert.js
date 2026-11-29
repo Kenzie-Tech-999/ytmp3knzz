@@ -170,15 +170,33 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: "MCP converter is not configured." });
   }
 
-  const client = new Client({ name: "ytmp3-converter", version: "1.0.0" });
+  let client;
   try {
-    const transport = new StreamableHTTPClientTransport(
-      new URL("https://mcp.rapidapi.com"),
-      { requestInit: { headers: { "x-api-host": apiHost, "x-api-key": apiKey } } }
-    );
+    let listed;
+    let lastConnectionError;
+    // Retry only MCP session setup. Never repeat the conversion call automatically.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const sessionClient = new Client({ name: "ytmp3-converter", version: "1.0.0" });
+      try {
+        const transport = new StreamableHTTPClientTransport(
+          new URL("https://mcp.rapidapi.com"),
+          { requestInit: { headers: { "x-api-host": apiHost, "x-api-key": apiKey } } }
+        );
+        await sessionClient.connect(transport);
+        listed = await sessionClient.listTools();
+        client = sessionClient;
+        break;
+      } catch (error) {
+        lastConnectionError = error;
+        await sessionClient.close().catch(() => {});
+        if (attempt === 1) throw lastConnectionError;
+        await new Promise(resolve => setTimeout(resolve, 350));
+      }
+    }
 
-    await client.connect(transport);
-    const listed = await client.listTools();
+    if (!client || !listed) {
+      throw lastConnectionError || new Error("Could not establish an MCP session.");
+    }
     const tool = findAudioTool(listed.tools || []);
     if (!tool) {
       return res.status(502).json({ error: "No compatible audio downloader tool was found on the MCP server." });
@@ -241,7 +259,7 @@ module.exports = async function handler(req, res) {
     }
     return res.destroy(error);
   } finally {
-    await client.close().catch(() => {});
+    if (client) await client.close().catch(() => {});
   }
 };
 
