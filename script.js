@@ -211,13 +211,9 @@ tiktokForm.addEventListener("submit", async (event) => {
     const actions = document.createElement("div");
     actions.className = "tiktok-download-actions";
     tiktokResult.appendChild(actions);
-    const originalResult = tiktokResult;
-    // Keep links grouped while reusing the shared safe link builder.
-    tiktokResult = actions;
-    addTikTokDownload("Download HD", data.links?.hd, "download-hd");
-    addTikTokDownload("Download SD", data.links?.sd, "download-sd");
-    addTikTokDownload("Download MP3", data.links?.audio, "download-audio");
-    tiktokResult = originalResult;
+    addTikTokDownload(actions, "Download HD", data.links?.hd, "download-hd");
+    addTikTokDownload(actions, "Download SD", data.links?.sd, "download-sd");
+    addTikTokDownload(actions, "Download MP3", data.links?.audio, "download-audio");
     if (!data.links?.hd && !data.links?.sd && !data.links?.audio) {
       throw new Error("The API did not return any downloadable links.");
     }
