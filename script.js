@@ -76,16 +76,19 @@ form.addEventListener("submit", async (event) => {
     processing.hidden = true;
     resultPanel.replaceChildren();
     const title = document.createElement("strong");
-    title.textContent = data.title || "Your audio is ready";
+    title.textContent = "Download started";
+    const copy = document.createElement("p");
+    copy.textContent = (data.title || "Your audio") + " is being downloaded. If it doesn't start, use the link below.";
     const download = document.createElement("a");
     download.href = data.link;
     download.download = (data.title || "audio") + ".mp3";
     download.textContent = "Download MP3";
     download.className = "primary-button";
     download.rel = "noopener noreferrer";
-    resultPanel.append(title, download);
+    resultPanel.append(title, copy, download);
     resultPanel.hidden = false;
-    showToast("Your audio is ready.");
+    download.click();
+    showToast("Starting MP3 download.");
   } catch (error) {
     processing.hidden = true;
     showToast(error.message || "Something went wrong.");
