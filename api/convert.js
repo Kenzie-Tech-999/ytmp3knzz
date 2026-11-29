@@ -89,7 +89,7 @@ function extractResult(result) {
     if (typeof value !== "object") return;
     for (const [key, child] of Object.entries(value)) {
       const lower = key.toLowerCase();
-      if (/^(title|name|filename|file_name)$/i.test(lower) && typeof child === "string") {
+      if (/^(title|name|filename|file_name|video_title|videotitle|fulltitle|track_name|tracktitle)$/i.test(lower) && typeof child === "string") {
         title = child.replace(/\.(mp3|m4a|aac|wav)$/i, "");
       }
       if (typeof child === "string" && /^https?:\/\/\S+$/i.test(child.trim()) &&
@@ -127,6 +127,19 @@ function extractResult(result) {
     }
   }
   return { urls: [...new Set(urls)], audioBuffers, title };
+}
+
+async function getYouTubeTitle(videoId) {
+  try {
+    const url = "https://www.youtube.com/oembed?format=json&url=" +
+      encodeURIComponent("https://www.youtube.com/watch?v=" + videoId);
+    const response = await fetch(url);
+    if (!response.ok) return "";
+    const data = await response.json();
+    return typeof data.title === "string" ? data.title : "";
+  } catch {
+    return "";
+  }
 }
 
 function isAudioContentType(value) {
@@ -204,7 +217,10 @@ module.exports = async function handler(req, res) {
       return res.status(413).json({ error: "The audio file is too large." });
     }
 
-    const filename = safeFilename(extracted.title) + ".mp3";
+    const detectedTitle = extracted.title && extracted.title !== "audio"
+      ? extracted.title
+      : await getYouTubeTitle(videoId);
+    const filename = safeFilename(detectedTitle || "audio") + ".mp3";
     res.statusCode = 200;
     res.setHeader("Content-Type", "audio/mpeg");
     res.setHeader("Content-Length", String(audioBuffer.length));
