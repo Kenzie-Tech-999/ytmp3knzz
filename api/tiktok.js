@@ -78,11 +78,17 @@ module.exports = async function handler(req, res) {
     );
     await client.connect(transport);
     const listed = await client.listTools();
+    const availableTools = (listed.tools || []).map(item => item?.name).filter(name => typeof name === "string");
     const tool = (listed.tools || []).find(item =>
-      item.name === "tiktokDownload" || item.name.toLowerCase() === "tiktokdownload"
+      typeof item?.name === "string" && item.name.toLowerCase().replace(/[^a-z0-9]/g, "") === "tiktokdownload"
     );
     if (!tool) {
-      return res.status(502).json({ success: false, error: "RapidAPI MCP did not expose the tiktokDownload tool." });
+      console.error("RapidAPI MCP exposed tools:", availableTools);
+      return res.status(502).json({
+        success: false,
+        error: "RapidAPI MCP did not expose the expected TikTok download tool.",
+        availableTools
+      });
     }
 
     const result = await client.callTool({ name: tool.name, arguments: { url } });
