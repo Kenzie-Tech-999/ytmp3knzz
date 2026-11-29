@@ -32,15 +32,24 @@ module.exports = async function handler(req, res) {
       return res.status(upstream.status).json({ error: data.message || data.error || "The conversion service returned an error." });
     }
 
-    const media = Array.isArray(data.medias)
-      ? data.medias.find(item => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url))
+    const audio = Array.isArray(data.medias)
+      ? data.medias.find(item =>
+          item &&
+          String(item.type || "").toLowerCase() === "audio" &&
+          typeof item.download_url === "string" &&
+          /^https?:\/\//i.test(item.download_url)
+        )
       : null;
 
-    if (!media) {
-      return res.status(502).json({ error: data.message || "No downloadable audio link was returned." });
+    if (!audio) {
+      return res.status(502).json({ error: "The service did not return an audio-only download." });
     }
 
-    return res.status(200).json({ title: data.title || "audio", link: media.url });
+    return res.status(200).json({
+      title: data.title || "audio",
+      link: audio.download_url,
+      mimeType: audio.mime_type || audio.mimeType || "audio/mp4"
+    });
   } catch {
     return res.status(502).json({ error: "Could not reach the conversion service." });
   }
