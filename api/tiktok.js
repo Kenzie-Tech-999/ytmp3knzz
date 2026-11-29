@@ -39,7 +39,7 @@ module.exports = async function handler(req, res) {
   }
 
   const apiKey = process.env.RAPIDAPI_MCP_KEY;
-  const apiHost = "tiktok-video-downloader-no-watermark2.p.rapidapi.com";
+  const apiHost = "tiktok-video-downloader-api.p.rapidapi.com";
   if (!apiKey) {
     return res.status(500).json({ success: false, error: "TikTok API key is not configured. Add RAPIDAPI_MCP_KEY in Vercel." });
   }
