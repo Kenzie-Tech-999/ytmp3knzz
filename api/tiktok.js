@@ -2,18 +2,43 @@ const { Client } = require("@modelcontextprotocol/sdk/client/index.js");
 const { StreamableHTTPClientTransport } = require("@modelcontextprotocol/sdk/client/streamableHttp.js");
 
 function parsePayload(result) {
-  if (result?.structuredContent && typeof result.structuredContent === "object") return result.structuredContent;
+  const payloads = [];
+  if (result?.structuredContent && typeof result.structuredContent === "object") {
+    payloads.push(result.structuredContent);
+  }
+
   for (const item of result?.content || []) {
     if (item.type !== "text" || typeof item.text !== "string") continue;
     const text = item.text.trim();
-    try { return JSON.parse(text); } catch {}
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payloads.push(parsed);
+      continue;
+    } catch {}
+
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");
     if (start >= 0 && end > start) {
-      try { return JSON.parse(text.slice(start, end + 1)); } catch {}
+      try {
+        const parsed = JSON.parse(text.slice(start, end + 1));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) payloads.push(parsed);
+      } catch {}
     }
   }
-  return null;
+
+  if (!payloads.length) return null;
+
+  const merged = Object.assign({}, ...payloads);
+  const profilePayload = payloads.find(item =>
+    typeof item.username === "string" || (item.stats && typeof item.stats === "object")
+  );
+  if (profilePayload) {
+    merged.profile = {
+      ...(merged.profile && typeof merged.profile === "object" ? merged.profile : {}),
+      ...profilePayload
+    };
+  }
+  return merged;
 }
 
 function isSafeTikTokUrl(value) {
