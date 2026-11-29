@@ -15,27 +15,32 @@ export default async function handler(req, res) {
   }
 
   try {
-    const endpoint = new URL("https://youtube-mp3-2025.p.rapidapi.com/v1/social/youtube/audio");
-    endpoint.searchParams.set("id", videoId);
-    endpoint.searchParams.set("quality", "128kbps");
+    const form = new FormData();
+    form.append("url", `https://www.youtube.com/watch?v=${videoId}`);
 
-    const upstream = await fetch(endpoint, {
-      method: "GET",
+    const upstream = await fetch("https://youtube-to-mp3-converter-2026.p.rapidapi.com/output.php", {
+      method: "POST",
       headers: {
         "x-rapidapi-key": apiKey,
-        "x-rapidapi-host": "youtube-mp3-2025.p.rapidapi.com"
-      }
+        "x-rapidapi-host": "youtube-to-mp3-converter-2026.p.rapidapi.com"
+      },
+      body: form
     });
 
     const data = await upstream.json().catch(() => ({}));
     if (!upstream.ok) {
-      return res.status(upstream.status).json({ error: data.message || "The conversion service returned an error." });
+      return res.status(upstream.status).json({ error: data.message || data.error || "The conversion service returned an error." });
     }
-    if (typeof data.link !== "string" || !/^https?:\/\//i.test(data.link)) {
+
+    const media = Array.isArray(data.medias)
+      ? data.medias.find(item => item && typeof item.url === "string" && /^https?:\\/\\//i.test(item.url))
+      : null;
+
+    if (!media) {
       return res.status(502).json({ error: data.message || "No downloadable audio link was returned." });
     }
 
-    return res.status(200).json({ title: data.title || "audio", link: data.link });
+    return res.status(200).json({ title: data.title || "audio", link: media.url });
   } catch {
     return res.status(502).json({ error: "Could not reach the conversion service." });
   }
