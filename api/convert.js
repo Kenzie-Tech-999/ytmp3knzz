@@ -34,14 +34,17 @@ function buildToolArguments(tool, videoUrl) {
   const entries = Object.entries(properties);
   const urlEntry = entries.find(([key]) => /^(url|video_url|youtube_url|link|video_link)$/i.test(key))
     || entries.find(([key]) => /(url|link)/i.test(key));
+  const idEntry = entries.find(([key]) => /^(videoid|video_id|youtubeid|youtube_id|id)$/i.test(key));
 
-  if (!urlEntry) throw new Error("MCP tool schema does not expose a video URL input.");
-  args[urlEntry[0]] = videoUrl;
+  if (urlEntry) args[urlEntry[0]] = videoUrl;
+  else if (idEntry) args[idEntry[0]] = new URL(videoUrl).searchParams.get("v");
+  else throw new Error("MCP tool schema does not expose a YouTube URL or video ID input.");
 
   for (const [key, spec] of entries) {
     const lower = key.toLowerCase();
     if (key in args) continue;
     if (/^(format|output_format|audio_format|extension)$/i.test(lower)) args[key] = "mp3";
+    else if (/^(quality|audio_quality|bitrate)$/i.test(lower) && spec.type === "string") args[key] = "mid";
     else if (/^(type|media_type|mode|content_type)$/i.test(lower)) args[key] = "audio";
     else if (/^(audio_only|only_audio|extract_audio)$/i.test(lower)) args[key] = true;
     else if (/^(quality|audio_quality|bitrate)$/i.test(lower) && spec.type === "string") args[key] = "best";
@@ -52,6 +55,7 @@ function buildToolArguments(tool, videoUrl) {
     const spec = properties[key] || {};
     const lower = key.toLowerCase();
     if (/format|extension/i.test(lower)) args[key] = "mp3";
+    else if (/quality|bitrate/i.test(lower)) args[key] = spec.enum?.includes("mid") ? "mid" : spec.enum?.[0] ?? "mid";
     else if (/type|mode|media/i.test(lower)) args[key] = "audio";
     else if (/audio.?only|extract.?audio/i.test(lower)) args[key] = true;
     else if (spec.type === "boolean") args[key] = false;
